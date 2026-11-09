@@ -7,8 +7,9 @@
 - **5.** A Stop hook for a logging command handed over without a monitor armed.
 - **6.** A Stop hook that makes a "what's left" list name what was swept.
 - **7.** A PreToolUse hook that refuses a script for the user that does not log to a file Claude can read.
+- **8.** `check-bare-references.sh` misses labels Claude coined in the session ("Stage 0", "item 6") and bare section references ("§8.2a").
 
-Next item number: 8.
+Next item number: 9.
 
 ---
 
@@ -162,3 +163,27 @@ them".
 **To do.** Decide how "a script for the user" is told apart from scripts
 Claude runs itself or a package's own hooks and tests — a path outside the
 repo's `hooks/`, `test/` and `lib/` is the likely start.
+
+## 8. `check-bare-references.sh` misses labels coined in the session
+
+**What.** `check-bare-references.sh` matches only id shapes: F-numbers, answer
+codes such as "1b", GSD decision ids such as D-18, and requirement ids with a
+leading zero such as ASGN-06. It does not catch a word-plus-number label that
+Claude made up in the same session and then used without saying what it is
+("Stage 0", "Stage 1", "item 6"), or bare section references ("§8.2a").
+
+**Why.** In voice-decisions-data on 9 Nov 2026, Claude grouped the open
+questions into "Stage 0" to "Stage 4" in one reply and wrote them into PLAN.md
+§8.0. Later replies began questions with "Stage 0, item 1: …" without saying
+what the stages were. The user didn't know, and the hook stayed silent.
+CLAUDE.md rule: "Questions carry their context".
+
+**To do.** Choose between two fixes:
+
+1. Treat a capitalised word followed by a number (Stage 0, Item 6, Part 13) as
+   an id when the user's own messages never used it.
+2. Track labels Claude introduced earlier in the session and require each to be
+   explained when it is used again in a later reply.
+
+Section references (§N.N) need the same treatment either way, because the user
+hasn't read the document they point into.
