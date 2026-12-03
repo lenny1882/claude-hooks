@@ -29,7 +29,9 @@ jq -e '[.. | .command? // empty] | any(test("check-discuss-batch\\.sh|gate-unsan
 # Feed a hook the JSON Claude Code would. Leaves the exit code in $rc.
 rc=0
 call(){ # call <script> <json>
-  printf '%s' "$2" | bash "$REPO/hooks/$1" >"$TMP/out" 2>"$TMP/err"; rc=$?; }
+  printf '%s' "$2" | bash "$REPO/hooks/$1" >"$TMP/out" 2>"$TMP/err"; rc=$?
+  # A shell error in a hook's output is a bug whatever the case was testing.
+  grep -E ': line [0-9]+: ' "$TMP/err" | sed "s|^|$1: |" >>"$TMP/shell-errors"; }
 # -s first: jq -e on an empty file exits 0, which would read as a denial.
 denied(){ [ -s "$TMP/out" ] \
   && jq -e '.hookSpecificOutput.permissionDecision == "deny"' "$TMP/out" >/dev/null 2>&1; }
@@ -378,7 +380,7 @@ stopped && ok "the hook's own wake-up message is not the user typing an id" || n
 # The follow-up is a Bash call, so it shows as tool output; an id it explains
 # counts as explained in the previous reply.
 call check-bare-references.sh "$(st "F6 is open.")"
-grep -q "cat <<'EOF'" "$TMP/err" && grep -q "no reply text" "$TMP/err" \
+grep -q "cat <<'EOF'" "$TMP/err" && grep -q "no reply text" "$TMP/err" && [ "$(tail -n1 "$TMP/err")" = EOF ] \
   && ok "the guidance asks for the follow-up as a Bash call" || no "the guidance asks for the follow-up as a Bash call" "$(cat "$TMP/err")"
 { u "Next?"
   a "D2 and C4.4 disagree on it."
@@ -446,6 +448,8 @@ jq -e '.hooks | has("UserPromptExpansion") | not' "$CLAUDE_DIR/settings.json" >/
   && ok "uninstall drops the emptied event" || no "uninstall drops the emptied event" "the key is still there"
 jq -e '.hooks | (has("PostToolUse") or has("PostToolUseFailure") or has("Stop")) | not' "$CLAUDE_DIR/settings.json" >/dev/null \
   && ok "uninstall drops the new events too" || no "uninstall drops the new events too" "$(jq -c .hooks "$CLAUDE_DIR/settings.json")"
+
+[ ! -s "$TMP/shell-errors" ] && ok "no hook printed a shell error" || no "no hook printed a shell error" "$(sort -u "$TMP/shell-errors" | head -3)"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

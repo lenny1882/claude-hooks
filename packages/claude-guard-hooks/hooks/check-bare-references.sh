@@ -159,7 +159,7 @@ bare=$(printf '%s' "$msg" | SAID="$said" PREV="$prev" perl -0777 -ne '
 ')
 [ -n "$bare" ] || exit 0
 
-cat >&2 <<EOF
+cat >&2 <<GUIDANCE
 Your reply used references without saying what they are: $bare
 
 The user cannot hold every id from earlier in the session in their head, and
@@ -172,5 +172,5 @@ cat <<'EOF'
 F12: adding the nine memory files to their indexes.
 D-18: the rule that a deleted location sends the user back to user select.
 EOF
-EOF
+GUIDANCE
 exit 2
