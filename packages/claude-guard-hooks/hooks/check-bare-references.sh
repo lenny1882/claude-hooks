@@ -24,7 +24,8 @@
 #
 # What counts as explained. The id is followed by its description — "F17.",
 # "F17:", "F17 —", "F17 (…", "D-18 is the …", or a list line that starts with it —
-# or it sits in parentheses after one: "the generated-files hook (F17)". Once
+# or it sits in parentheses after one: "the generated-files hook (F17)", or it
+# fills a table cell next to a cell of words: "| F17 | the hook |". Once
 # explained anywhere in the reply, it may be used bare elsewhere in it. Code
 # blocks and inline code are ignored.
 #
@@ -109,7 +110,9 @@ bare=$(printf '%s' "$msg" | SAID="$said" perl -0777 -ne '
       || /$q(?:\*\*)?\s*(?:[:(]|(?:\xe2\x80\x94|\xe2\x80\x93)\s|\s-\s|\s(?:is|was) (?:the|a|an)\s|\smeans\s)/  # "F17: …" "F17 — …" "D-18 is the …"
       || /$q(?:\*\*)?,\s+(?:the|a|an)\s/                          # "D-18, the rule that …"
       || /\w+\W+\w+\W+\w+[^.\n]*\($q\)/                           # "the generated-files hook (F17)"
-      || /\b(?:like|such as|e\.g\.,?|for example)\s+$q/i;         # an example of a shape: "ids like ASGN-06"
+      || /\b(?:like|such as|e\.g\.,?|for example)\s+$q/i          # an example of a shape: "ids like ASGN-06"
+      || /^[ \t]*\|(?:[^|\n]*\|)*?[ \t]*(?:\*\*)?$q(?:\*\*)?[ \t]*\|[^|\n]*[a-z]{3}/m   # table: "| F17 | the hook |"
+      || /^[ \t]*\|(?:[^|\n]*\|)*?[^|\n]*[a-z]{3}[^|\n]*\|[ \t]*(?:\*\*)?$q(?:\*\*)?[ \t]*\|/m; # table: "| the hook | F17 |"
   }
   for my $r (keys %range) { $ok{$r} = 1 if $ok{$range{$r}} }
   print join(" ", sort grep { !$ok{$_} } keys %seen);

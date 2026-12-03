@@ -257,7 +257,11 @@ for m in "F6 is still open, and 1b needs your answer." \
          "D-18 still holds after the change." \
          "This covers ASGN-06 and CHAT-01." \
          "Done. F12 can go next." \
-         "F6 is still open."; do
+         "F6 is still open." \
+         "| Id | Count |
+|---|---|
+| F17 | 3 |
+| D-18 | F18 |"; do
   call check-bare-references.sh "$(st "$m")"
   stopped && ok "flags: $m" || no "flags: $m" "rc=$rc"
 done
@@ -272,7 +276,16 @@ for m in "F12 (adding the nine memory files to their indexes) is done." \
 ⎸ F11. Fix the EROFS false positive in redirect-blocked-write.sh." \
          "HBS-53 and HBD20-1801 are both deployed to dev." \
          "Run \`git log F6..main\` to see them." \
-         "Commit 4b71a03b and session 1cf3ff3c, both on a 3d model."; do
+         "Commit 4b71a03b and session 1cf3ff3c, both on a 3d model." \
+         "Flagged:
+
+| Id | What it is |
+|---|---|
+| F17 | the generated-files hook |
+| **D-18** | the deleted-location rule |" \
+         "| What it is | Id |
+|---|---|
+| the generated-files hook | F17 |"; do
   call check-bare-references.sh "$(st "$m")"
   quiet && ok "allows: $(printf '%s' "$m" | tr '\n' ' ' | cut -c1-50)" || no "allows: $(printf '%s' "$m" | tr '\n' ' ' | cut -c1-50)" "rc=$rc $(cat "$TMP/out")"
 done
