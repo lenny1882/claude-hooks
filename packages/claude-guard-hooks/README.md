@@ -165,9 +165,11 @@ session — a label noun and a number, such as `item 12` or `Stage 0`. Explained
 means followed by its description (`F17.`, `F17:`, `F17 — …`, `F17 (…`,
 `D-18 is the …`, `D-18, the …`), a list line starting with it, sitting in
 parentheses after one, or given as an example of a shape (`ids like ASGN-06`).
-A range (`D1–D9`) counts as both its ends, and explaining it explains both. A
-label also passes when it numbers a list in the same reply or the user typed it
-in the session. Code is ignored. Jira keys are not checked, nor are
+A range (`D1–D9`) counts as both its ends, and explaining it explains both. An
+id explained in the reply just before this one passes too, so the reply after a
+follow-up that explained it need not repeat it; one explained only in an earlier
+reply is still flagged. A label also passes when it numbers a list in the same
+reply or the user typed it in the session. Code is ignored. Jira keys are not checked, nor are
 letter-number words such as `S3`, `A4`, `H2` and `M2`. Claude is woken straight
 away to say what each id is.
 

@@ -26,8 +26,10 @@
 # "F17:", "F17 —", "F17 (…", "D-18 is the …", or a list line that starts with it —
 # or it sits in parentheses after one: "the generated-files hook (F17)", or it
 # fills a table cell next to a cell of words: "| F17 | the hook |". Once
-# explained anywhere in the reply, it may be used bare elsewhere in it. Code
-# blocks and inline code are ignored.
+# explained anywhere in the reply, it may be used bare elsewhere in it. An id
+# explained in the reply just before this one passes too, so the reply after a
+# follow-up that explained it need not explain it again; one explained only in
+# an earlier reply is still flagged. Code blocks and inline code are ignored.
 #
 # Jira keys (HBS-53, HBD20-1801) are not checked: the user works in them all
 # day. Requirement ids are told apart by the leading zero GSD gives them.
@@ -62,9 +64,22 @@ t=$(printf '%s' "$input" | "$JQ" -r '.transcript_path // empty')
   | .message.content | if type == "string" then . else (map(select(.type? == "text") | .text) | join("\n")) end' \
   "$t" >"$said" 2>/dev/null
 
-bare=$(printf '%s' "$msg" | SAID="$said" perl -0777 -ne '
+# The reply before this one: the assistant text between the last two user
+# messages. A Stop hook's follow-up is the reply before the user's next message.
+prev=$(mktemp); trap 'rm -f "$said" "$prev"' EXIT
+[ -f "$t" ] && tail -n 2000 "$t" | "$JQ" -rs '
+  [to_entries[] | select(.value.type == "user" and (.value.isMeta | not)
+     and (.value.message.content | type) == "string") | .key] as $u
+  | if ($u | length) < 2 then empty else
+      .[($u[-2] + 1):$u[-1]]
+      | map(select(.type == "assistant") | .message.content[]? | select(.type == "text") | .text)
+      | join("\n") end' >"$prev" 2>/dev/null
+
+bare=$(printf '%s' "$msg" | SAID="$said" PREV="$prev" perl -0777 -ne '
   s/```.*?```//gs; s/`[^`\n]*`//g;
   my $said = do { local $/; open my $f, "<", $ENV{SAID} or ""; $f ? <$f> : "" } // "";
+  my $prev = do { local $/; open my $f, "<", $ENV{PREV} or ""; $f ? <$f> : "" } // "";
+  $prev =~ s/```.*?```//gs; $prev =~ s/`[^`\n]*`//g;
   # Ids: F-numbers, D-18, ASGN-06, a project`s own letter-number ids (C3.7, E3,
   # D7, K9) and section references (§8.2a).
   my $core = qr/(?:[A-Z]{2,8}-0\d|D-\d{1,3}|F\d{1,4}|[A-Z]\d{1,3}(?:\.\d+)*|\xc2\xa7\d+(?:\.\d+)*[a-z]?)/;
@@ -103,9 +118,7 @@ bare=$(printf '%s' "$msg" | SAID="$said" perl -0777 -ne '
     next unless @a > 1 || $s =~ /\b(?:option|answer|answers|choice|chose|chosen|picked|pick|recorded|noted|go with|went with|question)\b/i;
     $seen{$_} = 1, $pat{$_} = quotemeta $_ for @a;
   }
-  for my $r (keys %seen) {
-    my $q = $pat{$r};
-    $ok{$r} = 1 if
+  sub explained { my ($q) = @_; return
          /^[^\w\n]*(?:\*\*)?$q(?:\*\*)?[.:)]/m                    # list line: "F17." "**1b.**" "⎸ F17."
       || /$q(?:\*\*)?\s*(?:[:(]|(?:\xe2\x80\x94|\xe2\x80\x93)\s|\s-\s|\s(?:is|was) (?:the|a|an)\s|\smeans\s)/  # "F17: …" "F17 — …" "D-18 is the …"
       || /$q(?:\*\*)?,\s+(?:the|a|an)\s/                          # "D-18, the rule that …"
@@ -113,6 +126,11 @@ bare=$(printf '%s' "$msg" | SAID="$said" perl -0777 -ne '
       || /\b(?:like|such as|e\.g\.,?|for example)\s+$q/i          # an example of a shape: "ids like ASGN-06"
       || /^[ \t]*\|(?:[^|\n]*\|)*?[ \t]*(?:\*\*)?$q(?:\*\*)?[ \t]*\|[^|\n]*[a-z]{3}/m   # table: "| F17 | the hook |"
       || /^[ \t]*\|(?:[^|\n]*\|)*?[^|\n]*[a-z]{3}[^|\n]*\|[ \t]*(?:\*\*)?$q(?:\*\*)?[ \t]*\|/m; # table: "| the hook | F17 |"
+  }
+  for my $r (keys %seen) {
+    $ok{$r} = 1 if explained($pat{$r});
+    # Explained in the reply before this one.
+    $ok{$r} = 1 if do { local $_ = $prev; explained($pat{$r}) };
   }
   for my $r (keys %range) { $ok{$r} = 1 if $ok{$range{$r}} }
   print join(" ", sort grep { !$ok{$_} } keys %seen);

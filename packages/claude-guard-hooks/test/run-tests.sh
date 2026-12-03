@@ -327,6 +327,28 @@ quiet && ok "allows a label the user typed" || no "allows a label the user typed
 call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:"Item 9 is next."}')"
 stopped && ok "flags a label the user never typed" || no "flags a label the user never typed" "rc=$rc"
 
+# An id explained in the reply just before this one needs no second explanation;
+# one explained only in an earlier reply still does.
+u(){ jq -nc --arg c "$1" '{type:"user",message:{role:"user",content:$c}}'; }
+a(){ jq -nc --arg c "$1" '{type:"assistant",message:{role:"assistant",content:[{type:"text",text:$c}]}}'; }
+{ u "Next?"
+  a "Item 36 asks where the record lives. D2 and C4.4 disagree on it."
+  u "<task-notification><summary>Reply used an unexplained id</summary></task-notification>"
+  a "- **D2 (seen failing first):** each test is seen to fail against a planted fault.
+- **C4.4 (public-repo rules):** a public repo refuses narrative."
+  u "Depends how much you need to record."
+} >"$TMP/t.jsonl"
+b="D2 needs very little recorded. C4.4 stays as it is."
+call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" --arg m "$b" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:$m}')"
+quiet && ok "allows ids explained in the previous reply" || no "allows ids explained in the previous reply" "rc=$rc $(head -1 "$TMP/err")"
+a "$b" >>"$TMP/t.jsonl"
+call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t}')"
+quiet && ok "allows them when the reply is read from the transcript" || no "allows them when the reply is read from the transcript" "rc=$rc $(head -1 "$TMP/err")"
+b="This changes item 36's options. D2 is reworded."
+call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" --arg m "$b" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:$m}')"
+stopped && grep -q "item 36" "$TMP/err" && ! grep -q "D2" "$TMP/err" \
+  && ok "flags an id explained only in an earlier reply" || no "flags an id explained only in an earlier reply" "rc=$rc $(head -1 "$TMP/err")"
+
 call check-bare-references.sh "$(st "F6 is open." true)"
 quiet && ok "stop_hook_active is left alone" || no "stop_hook_active is left alone" "rc=$rc"
 
