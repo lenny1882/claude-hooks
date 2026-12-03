@@ -1,4 +1,4 @@
-kit=1.2.1
+kit=1.4.0
 name=claude-hooks
 kind=monorepo
 slug=lenny1882/claude-hooks
