@@ -29,7 +29,14 @@
 # explained anywhere in the reply, it may be used bare elsewhere in it. An id
 # explained in the reply just before this one passes too, so the reply after a
 # follow-up that explained it need not explain it again; one explained only in
-# an earlier reply is still flagged. Code blocks and inline code are ignored.
+# an earlier reply is still flagged. So is an id in quotes or named as an example
+# ("an F-number or D-18"), every id in a group that one explanation follows
+# ("B3, B7 (the boundary tests)", "B3 and B7 are the …"), and an id the user typed
+# in the session. Code blocks and inline code are ignored.
+#
+# The follow-up is asked for as a single Bash call, so it shows as tool output
+# the user can fold away, not as reply text. The reply after it reads that
+# call's command as the previous reply.
 #
 # Jira keys (HBS-53, HBD20-1801) are not checked: the user works in them all
 # day. Requirement ids are told apart by the leading zero GSD gives them.
@@ -56,23 +63,27 @@ if [ -z "$msg" ]; then
 fi
 [ -n "$msg" ] || exit 0
 
-# What the user typed in this session, so a label they used themselves
-# ("item 12") is not sent back to be explained to them.
+# What the user typed in this session, so an id or label they used themselves
+# ("F17", "item 12") is not sent back to be explained to them. This hook's own
+# wake-up message is stored as a user message naming the ids; it is left out.
 said=$(mktemp); trap 'rm -f "$said"' EXIT
 t=$(printf '%s' "$input" | "$JQ" -r '.transcript_path // empty')
 [ -f "$t" ] && "$JQ" -r 'select(.type == "user" and (.isMeta | not))
-  | .message.content | if type == "string" then . else (map(select(.type? == "text") | .text) | join("\n")) end' \
+  | .message.content | if type == "string" then . else (map(select(.type? == "text") | .text) | join("\n")) end
+  | select(startswith("<task-notification>") | not)' \
   "$t" >"$said" 2>/dev/null
 
-# The reply before this one: the assistant text between the last two user
-# messages. A Stop hook's follow-up is the reply before the user's next message.
+# The reply before this one: the assistant text and Bash commands between the
+# last two user messages. A Stop hook's follow-up is the reply before the user's
+# next message, and it is a Bash call.
 prev=$(mktemp); trap 'rm -f "$said" "$prev"' EXIT
 [ -f "$t" ] && tail -n 2000 "$t" | "$JQ" -rs '
   [to_entries[] | select(.value.type == "user" and (.value.isMeta | not)
      and (.value.message.content | type) == "string") | .key] as $u
   | if ($u | length) < 2 then empty else
       .[($u[-2] + 1):$u[-1]]
-      | map(select(.type == "assistant") | .message.content[]? | select(.type == "text") | .text)
+      | map(select(.type == "assistant") | .message.content[]?
+          | if .type == "text" then .text elif .type == "tool_use" and .name == "Bash" then .input.command // empty else empty end)
       | join("\n") end' >"$prev" 2>/dev/null
 
 bare=$(printf '%s' "$msg" | SAID="$said" PREV="$prev" perl -0777 -ne '
@@ -124,13 +135,24 @@ bare=$(printf '%s' "$msg" | SAID="$said" PREV="$prev" perl -0777 -ne '
       || /$q(?:\*\*)?,\s+(?:the|a|an)\s/                          # "D-18, the rule that …"
       || /\w+\W+\w+\W+\w+[^.\n]*\($q\)/                           # "the generated-files hook (F17)"
       || /\b(?:like|such as|e\.g\.,?|for example)\s+$q/i          # an example of a shape: "ids like ASGN-06"
+      || /\b(?:an?|any)\s+\S+\s+or\s+$q/i                         # "an F-number or D-18"
+      || /(?:"|\xe2\x80\x9c)(?:\*\*)?$q(?:\*\*)?(?:"|\xe2\x80\x9d)/   # quoted: "D-18"
       || /^[ \t]*\|(?:[^|\n]*\|)*?[ \t]*(?:\*\*)?$q(?:\*\*)?[ \t]*\|[^|\n]*[a-z]{3}/m   # table: "| F17 | the hook |"
       || /^[ \t]*\|(?:[^|\n]*\|)*?[^|\n]*[a-z]{3}[^|\n]*\|[ \t]*(?:\*\*)?$q(?:\*\*)?[ \t]*\|/m; # table: "| the hook | F17 |"
   }
+  # A group of ids with one explanation after it: "B3, B7 (the boundary
+  # tests)", "B3 and B7: …", "B3 and B7 are the …". Every id in it is explained.
+  my $grp = qr/(?<![\w.\/-])$core(?:(?:\s*,\s*(?:and\s+|or\s+)?|\s+(?:and|or)\s+)$core)+(?![\w-]|\.\d)/;
+  my $after = qr/^(?:\*\*)?(?:\s*[:(]|\s*(?:\xe2\x80\x94|\xe2\x80\x93)\s|\s-\s|\s(?:are|were) (?:the|a|an|both|two|three)\s)/;
+  sub grouped { my %g; while (/($grp)/g) { my $m = $1;
+      if (substr($_, pos($_)) =~ $after) { $g{$_} = 1 for $m =~ /($core)/g } } return %g }
+  my %grouped = (grouped(), do { local $_ = $prev; grouped() });
   for my $r (keys %seen) {
-    $ok{$r} = 1 if explained($pat{$r});
+    $ok{$r} = 1 if explained($pat{$r}) || $grouped{$r};
     # Explained in the reply before this one.
     $ok{$r} = 1 if do { local $_ = $prev; explained($pat{$r}) };
+    # The user typed it.
+    $ok{$r} = 1 if $said =~ /(?<![\w.\/-])$pat{$r}(?![\w-]|\.\d)/;
   }
   for my $r (keys %range) { $ok{$r} = 1 if $ok{$range{$r}} }
   print join(" ", sort grep { !$ok{$_} } keys %seen);
@@ -142,8 +164,13 @@ Your reply used references without saying what they are: $bare
 
 The user cannot hold every id from earlier in the session in their head, and
 an answer like "1b" or "F6 is done" makes them scroll back or ask. Follow up
-now, saying what each one is in plain words — "F12 (adding the nine memory
-files to their indexes)", "D-18, the rule that a deleted location sends the
-user back to user select".
+now with one Bash call and no reply text, so the user sees it as tool output
+they can fold away. Its description is "Say what the ids in the last reply
+are", and it prints one line per id saying what it is in plain words:
+
+cat <<'EOF'
+F12: adding the nine memory files to their indexes.
+D-18: the rule that a deleted location sends the user back to user select.
+EOF
 EOF
 exit 2

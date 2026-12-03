@@ -349,6 +349,49 @@ call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" --arg m "$b" '{ho
 stopped && grep -q "item 36" "$TMP/err" && ! grep -q "D2" "$TMP/err" \
   && ok "flags an id explained only in an earlier reply" || no "flags an id explained only in an earlier reply" "rc=$rc $(head -1 "$TMP/err")"
 
+# Ids quoted or named as examples, and a group sharing one explanation.
+for m in "In my last reply, \"D-18\" and \"item 12\" were made-up examples." \
+         "In my last reply, **\"D-18\"** and **“B3”** were quoted." \
+         "An F-number or D-18 you typed still gets flagged." \
+         "B3, B7 (two test cases) still fail." \
+         "B3 and B7 (the boundary tests) pass." \
+         "B3, B7 and B9: the boundary tests." \
+         "B3 and B7 are the two boundary tests."; do
+  call check-bare-references.sh "$(st "$m")"
+  quiet && ok "allows: $m" || no "allows: $m" "rc=$rc $(head -1 "$TMP/err")"
+done
+call check-bare-references.sh "$(st "B3, B7 and C1.3 (the boundary tests) pass. D7 is open.")"
+stopped && grep -q ": D7$" "$TMP/err" && ok "a group's explanation does not reach a later id" || no "a group's explanation does not reach a later id" "rc=$rc $(head -1 "$TMP/err")"
+# An id the user typed is theirs, as a label is.
+u "Do F17 and D-18 next." >"$TMP/t.jsonl"
+call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:"F17 and D-18 are done."}')"
+quiet && ok "allows an id the user typed" || no "allows an id the user typed" "rc=$rc $(head -1 "$TMP/err")"
+call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:"F18 is done."}')"
+stopped && ok "flags an id the user never typed" || no "flags an id the user never typed" "rc=$rc"
+u "<task-notification>
+<summary>Reply used an unexplained id</summary>
+</task-notification>
+<system-reminder>
+Stop hook blocking error from command \"Stop\": Your reply used references without saying what they are: F18" >>"$TMP/t.jsonl"
+call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:"F18 is done."}')"
+stopped && ok "the hook's own wake-up message is not the user typing an id" || no "the hook's own wake-up message is not the user typing an id" "rc=$rc"
+# The follow-up is a Bash call, so it shows as tool output; an id it explains
+# counts as explained in the previous reply.
+call check-bare-references.sh "$(st "F6 is open.")"
+grep -q "cat <<'EOF'" "$TMP/err" && grep -q "no reply text" "$TMP/err" \
+  && ok "the guidance asks for the follow-up as a Bash call" || no "the guidance asks for the follow-up as a Bash call" "$(cat "$TMP/err")"
+{ u "Next?"
+  a "D2 and C4.4 disagree on it."
+  u "<task-notification><summary>Reply used an unexplained id</summary></task-notification>"
+  jq -nc --arg c "cat <<'EOF'
+D2: each test is seen to fail against a planted fault.
+C4.4: a public repo refuses narrative.
+EOF" '{type:"assistant",message:{role:"assistant",content:[{type:"tool_use",name:"Bash",input:{command:$c}}]}}'
+  u "Go on."
+} >"$TMP/t.jsonl"
+call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:"D2 is reworded and C4.4 stays."}')"
+quiet && ok "allows ids explained in the previous reply's Bash call" || no "allows ids explained in the previous reply's Bash call" "rc=$rc $(head -1 "$TMP/err")"
+
 call check-bare-references.sh "$(st "F6 is open." true)"
 quiet && ok "stop_hook_active is left alone" || no "stop_hook_active is left alone" "rc=$rc"
 

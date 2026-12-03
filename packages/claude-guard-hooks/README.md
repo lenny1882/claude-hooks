@@ -164,14 +164,20 @@ F-number from a held-back list, an answer code (`1b`), a GSD decision id
 session — a label noun and a number, such as `item 12` or `Stage 0`. Explained
 means followed by its description (`F17.`, `F17:`, `F17 — …`, `F17 (…`,
 `D-18 is the …`, `D-18, the …`), a list line starting with it, sitting in
-parentheses after one, or given as an example of a shape (`ids like ASGN-06`).
+parentheses after one, given as an example of a shape (`ids like ASGN-06`,
+`an F-number or D-18`), or put in quotes (`"D-18"`). An explanation after a group
+of ids explains every id in it (`B3, B7 (the boundary tests)`, `B3 and B7: …`,
+`B3 and B7 are the …`).
 A range (`D1–D9`) counts as both its ends, and explaining it explains both. An
 id explained in the reply just before this one passes too, so the reply after a
 follow-up that explained it need not repeat it; one explained only in an earlier
 reply is still flagged. A label also passes when it numbers a list in the same
-reply or the user typed it in the session. Code is ignored. Jira keys are not checked, nor are
+reply, and any id or label passes when the user typed it in the session; the
+hook's own wake-up message does not count as the user typing. Code is ignored. Jira keys are not checked, nor are
 letter-number words such as `S3`, `A4`, `H2` and `M2`. Claude is woken straight
-away to say what each id is.
+away to say what each id is, in one Bash call that prints a line per id, so the
+follow-up shows as tool output you can fold, not as reply text. The reply after
+it counts that call's command as the previous reply.
 
 Answer codes only count in a sentence about answers or options, or with a
 second code beside them, so "a 3d model" is left alone.
@@ -184,7 +190,8 @@ hook uses them. Both are registered with `asyncRewake: true`: they run once the
 turn has ended, and exit 2 with the guidance on stderr. Claude Code wakes
 Claude with that guidance and shows you only the entry's `rewakeSummary` —
 "Reply used an unexplained id" or "Reply handed you a write Claude can do
-itself" — followed by Claude's follow-up.
+itself" — followed by Claude's follow-up. The bare-reference follow-up is a
+Bash call's output.
 
 `rewakeSummary` is marked internal in Claude Code's settings schema (2.1.312).
 If a later Claude Code drops it, the line falls back to "Stop hook feedback".
