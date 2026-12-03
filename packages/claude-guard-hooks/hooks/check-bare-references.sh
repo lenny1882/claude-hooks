@@ -9,6 +9,11 @@
 # rewakeSummary line. A block reason or additionalContext would be printed to
 # the user in full; Claude Code does that for every Stop hook.
 #
+# It also catches a project's own letter-number ids (C3.7, E3, D7, K9), section
+# references (§8.2a), both ends of a range (D1–D9), and labels coined in the
+# session — a label noun and a number, "item 12", "Stage 0". A label passes if
+# it numbers a list in the same reply or the user typed it themselves.
+#
 # Background. Between 28 Sep and 26 Oct 2026 the user had to ask what a bare
 # reference meant, or ask for a question "again, fully", in eight sessions
 # across four projects. Three memories covered it — keep-the-question-short and
@@ -48,27 +53,65 @@ if [ -z "$msg" ]; then
 fi
 [ -n "$msg" ] || exit 0
 
-bare=$(printf '%s' "$msg" | perl -0777 -ne '
+# What the user typed in this session, so a label they used themselves
+# ("item 12") is not sent back to be explained to them.
+said=$(mktemp); trap 'rm -f "$said"' EXIT
+t=$(printf '%s' "$input" | "$JQ" -r '.transcript_path // empty')
+[ -f "$t" ] && "$JQ" -r 'select(.type == "user" and (.isMeta | not))
+  | .message.content | if type == "string" then . else (map(select(.type? == "text") | .text) | join("\n")) end' \
+  "$t" >"$said" 2>/dev/null
+
+bare=$(printf '%s' "$msg" | SAID="$said" perl -0777 -ne '
   s/```.*?```//gs; s/`[^`\n]*`//g;
-  my $id = qr/(?<![\w.\/-])(?:F\d{1,4}|D-\d{1,3}|[A-Z]{2,8}-0\d)(?![\w-])/;
+  my $said = do { local $/; open my $f, "<", $ENV{SAID} or ""; $f ? <$f> : "" } // "";
+  # Ids: F-numbers, D-18, ASGN-06, a project`s own letter-number ids (C3.7, E3,
+  # D7, K9) and section references (§8.2a).
+  my $core = qr/(?:[A-Z]{2,8}-0\d|D-\d{1,3}|F\d{1,4}|[A-Z]\d{1,3}(?:\.\d+)*|\xc2\xa7\d+(?:\.\d+)*[a-z]?)/;
+  my $id = qr/(?<![\w.\/-])$core(?![\w-]|\.\d)/;
   my $ans = qr/(?<![\w.\/-])[1-9][a-e](?![\w-])/;
-  my (%seen, %ok);
-  while (/($id)/g) { $seen{$1} = 1 }
+  # Session labels: a label noun and a number ("item 12", "Stage 0").
+  my $lab = qr/\b(item|stage|step|part|option|question|point|finding|check|task|round|wave|section|gap|decision)s?\s+(\d{1,3}(?:\.\d+)*[a-z]?)\b/i;
+  # Letter-number words that are not ids: paper sizes, headings, chips, cloud
+  # services, quarters, cache levels, priorities, language standards.
+  my %common = map { $_ => 1 } qw(A0 A1 A2 A3 A4 A5 A6 B4 B5 H1 H2 H3 H4 H5 H6 S3 M1 M2 M3 M4 M5
+    Q1 Q2 Q3 Q4 L1 L2 L3 P0 P1 P2 P3 C11 C17 C99 X11 V8);
+  my (%seen, %ok, %pat, %range);
+  while (/($id)/g) { next if $common{$1}; $seen{$1} = 1; $pat{$1} = quotemeta $1 }
+  # A range ("D1–D9", "F25-F28"): both ends are ids, and explaining it once
+  # explains both.
+  while (/(?<![\w.\/-])($core)\s*(?:\xe2\x80\x93|-|\s+to\s+)\s*($core)(?![\w-]|\.\d)/g) {
+    next if $common{$1} || $common{$2};
+    $seen{$_} = 1, $pat{$_} = quotemeta $_ for $1, $2;
+    $range{$1} = $2; $range{$2} = $1;
+  }
+  while (/$lab/g) {
+    my ($w, $n) = (lc $1, $2);
+    my $k = "$w $n";
+    $seen{$k} = 1;
+    $pat{$k} = "(?i:\Q$w\E)s?\\s+\Q$n\E(?![\\w.])";
+    # Numbering a list in this reply ("1. Add the skip") explains it.
+    $ok{$k} = 1 if /^[^\w\n]*(?:\*\*)?(?i:\Q$w\E\s+)?\Q$n\E(?:\*\*)?[.):]/m;
+    # The user typed it, so it is theirs.
+    $ok{$k} = 1 if $said =~ /\b(?i:\Q$w\E)s?\s+\Q$n\E\b/;
+  }
   # An answer code ("1b") only counts as one when the sentence is about answers
   # or holds two of them; otherwise "3d" or "4b" is just a word.
   for my $s (split /(?<=[.!?])\s+|\n/) {
     my @a = $s =~ /($ans)/g;
     next unless @a;
     next unless @a > 1 || $s =~ /\b(?:option|answer|answers|choice|chose|chosen|picked|pick|recorded|noted|go with|went with|question)\b/i;
-    $seen{$_} = 1 for @a;
+    $seen{$_} = 1, $pat{$_} = quotemeta $_ for @a;
   }
   for my $r (keys %seen) {
-    my $q = quotemeta $r;
+    my $q = $pat{$r};
     $ok{$r} = 1 if
          /^[^\w\n]*(?:\*\*)?$q(?:\*\*)?[.:)]/m                    # list line: "F17." "**1b.**" "⎸ F17."
-      || /$q(?:\*\*)?\s*(?:[:(]|—|–|\s-\s|\s(?:is|was) (?:the|a|an)\s|\smeans\s)/  # "F17: …" "D-18 is the …"
-      || /\w+\W+\w+\W+\w+[^.\n]*\($q\)/;                          # "the generated-files hook (F17)"
+      || /$q(?:\*\*)?\s*(?:[:(]|(?:\xe2\x80\x94|\xe2\x80\x93)\s|\s-\s|\s(?:is|was) (?:the|a|an)\s|\smeans\s)/  # "F17: …" "F17 — …" "D-18 is the …"
+      || /$q(?:\*\*)?,\s+(?:the|a|an)\s/                          # "D-18, the rule that …"
+      || /\w+\W+\w+\W+\w+[^.\n]*\($q\)/                           # "the generated-files hook (F17)"
+      || /\b(?:like|such as|e\.g\.,?|for example)\s+$q/i;         # an example of a shape: "ids like ASGN-06"
   }
+  for my $r (keys %range) { $ok{$r} = 1 if $ok{$range{$r}} }
   print join(" ", sort grep { !$ok{$_} } keys %seen);
 ')
 [ -n "$bare" ] || exit 0

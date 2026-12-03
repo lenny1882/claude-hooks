@@ -7,7 +7,7 @@
 - **5.** A Stop hook for a logging command handed over without a monitor armed.
 - **6.** A Stop hook that makes a "what's left" list name what was swept.
 - **7.** A PreToolUse hook that refuses a script for the user that does not log to a file Claude can read.
-- **8.** `check-bare-references.sh` misses labels Claude coined in the session ("Stage 0", "item 6") and bare section references ("§8.2a").
+- **8.** `check-bare-references.sh` misses labels Claude coined in the session ("Stage 0", "item 6") and bare section references ("§8.2a") — **DONE**.
 
 Next item number: 9.
 
@@ -164,7 +164,7 @@ them".
 Claude runs itself or a package's own hooks and tests — a path outside the
 repo's `hooks/`, `test/` and `lib/` is the likely start.
 
-## 8. `check-bare-references.sh` misses labels coined in the session
+## 8. `check-bare-references.sh` misses labels coined in the session — **DONE**
 
 **What.** `check-bare-references.sh` matches only id shapes: F-numbers, answer
 codes such as "1b", GSD decision ids such as D-18, and requirement ids with a
@@ -187,3 +187,17 @@ CLAUDE.md rule: "Questions carry their context".
 
 Section references (§N.N) need the same treatment either way, because the user
 hasn't read the document they point into.
+
+**Also missed.** A project's own letter-number ids: C3.7, E3, D7 and K9 in
+git-scrub's REQUIREMENTS.md and tests went unflagged in claude-skills on
+3 Dec 2026. Only the end of a range ("F25–F28") was checked, and an id given as
+an example of a shape ("ids like ASGN-06") was flagged.
+
+**Done.** Fix 1, with a fixed list of label nouns (item, stage, step, part,
+option, question, point, finding, check, task, round, wave, section, gap,
+decision) instead of any capitalised word. A label passes when it numbers a
+list in the same reply or appears in the user's messages in the transcript.
+Letter-number ids, section references and both ends of a range are checked
+too, with common letter-number words (S3, A4, H2, M2, Q3 and others) left
+alone. Tests in `test/run-tests.sh` under "project ids, ranges and session
+labels" failed first, 12 of them, and pass now.

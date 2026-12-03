@@ -159,10 +159,17 @@ files is refused; a denylist of printing commands would always be one short.
 
 `Stop`. Catches a reply that uses a reference without saying what it is: an
 F-number from a held-back list, an answer code (`1b`), a GSD decision id
-(`D-18`) or a requirement id (`ASGN-06`). Explained means followed by its
-description (`F17.`, `F17:`, `F17 —`, `F17 (…`, `D-18 is the …`), a list line
-starting with it, or sitting in parentheses after one. Code is ignored. Jira
-keys are not checked. Claude is woken straight away to say what each id is.
+(`D-18`), a requirement id (`ASGN-06`), a project's own letter-number id
+(`C3.7`, `E3`, `D7`), a section reference (`§8.2a`), or a label coined in the
+session — a label noun and a number, such as `item 12` or `Stage 0`. Explained
+means followed by its description (`F17.`, `F17:`, `F17 — …`, `F17 (…`,
+`D-18 is the …`, `D-18, the …`), a list line starting with it, sitting in
+parentheses after one, or given as an example of a shape (`ids like ASGN-06`).
+A range (`D1–D9`) counts as both its ends, and explaining it explains both. A
+label also passes when it numbers a list in the same reply or the user typed it
+in the session. Code is ignored. Jira keys are not checked, nor are
+letter-number words such as `S3`, `A4`, `H2` and `M2`. Claude is woken straight
+away to say what each id is.
 
 Answer codes only count in a sentence about answers or options, or with a
 second code beside them, so "a 3d model" is left alone.

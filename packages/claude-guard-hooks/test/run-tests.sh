@@ -276,6 +276,44 @@ for m in "F12 (adding the nine memory files to their indexes) is done." \
   call check-bare-references.sh "$(st "$m")"
   quiet && ok "allows: $(printf '%s' "$m" | tr '\n' ' ' | cut -c1-50)" || no "allows: $(printf '%s' "$m" | tr '\n' ' ' | cut -c1-50)" "rc=$rc $(cat "$TMP/out")"
 done
+echo "check-bare-references — project ids, ranges and session labels"
+for m in "C3.7 is built and committed." \
+         "E3 now skips text the repo already holds." \
+         "D7 and D9 are still open." \
+         "K9 passes now." \
+         "Next is item 12. It needs a go-ahead." \
+         "Stage 0 goes first." \
+         "The rule is in §8.2a of the plan." \
+         "The open ones are F25–F28." \
+         "D1–D9 still hold."; do
+  call check-bare-references.sh "$(st "$m")"
+  stopped && ok "flags: $m" || no "flags: $m" "rc=$rc"
+done
+call check-bare-references.sh "$(st "The open ones are F25–F28.")"
+grep -q "F25 F28" "$TMP/err" && ok "both ends of a bare range are named" || no "both ends of a bare range are named" "$(head -1 "$TMP/err")"
+for m in "C3.7 (the skip for committed text) is built." \
+         "The skip for committed text (C3.7) is built." \
+         "D-18, the rule that a deleted location sends the user to user select, still holds." \
+         "Requirement ids like ASGN-06 get a leading zero." \
+         "D1–D9 (the definition-of-done checks) all pass." \
+         "Store it in S3, print it on A4 and build on the M2 Mac with H2 headings." \
+         "K8s runs the E2E suite." \
+         "Two ways:
+
+1. Add the skip.
+2. Change nothing.
+
+I recommend option 1."; do
+  call check-bare-references.sh "$(st "$m")"
+  quiet && ok "allows: $(printf '%s' "$m" | tr '\n' ' ' | cut -c1-50)" || no "allows: $(printf '%s' "$m" | tr '\n' ' ' | cut -c1-50)" "rc=$rc $(cat "$TMP/err" | head -1)"
+done
+# A label the user typed is theirs, so it needs no explaining back.
+jq -nc '{type:"user",message:{role:"user",content:"Do item 12 next."}}' >"$TMP/t.jsonl"
+call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:"Item 12 is done."}')"
+quiet && ok "allows a label the user typed" || no "allows a label the user typed" "rc=$rc $(head -1 "$TMP/err")"
+call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:"Item 9 is next."}')"
+stopped && ok "flags a label the user never typed" || no "flags a label the user never typed" "rc=$rc"
+
 call check-bare-references.sh "$(st "F6 is open." true)"
 quiet && ok "stop_hook_active is left alone" || no "stop_hook_active is left alone" "rc=$rc"
 
