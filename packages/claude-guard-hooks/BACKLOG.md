@@ -10,8 +10,9 @@
 - **8.** `check-bare-references.sh` misses labels Claude coined in the session ("Stage 0", "item 6") and bare section references ("§8.2a") — **DONE**.
 
 - **9.** Remove `check-bare-references.sh` once the `id-notes` mod is released from claude-mods — **DONE**.
+- **10.** Replace `check-discuss-batch.sh` with a mod's `skill.prompt` hook.
 
-Next item number: 10.
+Next item number: 11.
 
 ---
 
@@ -110,6 +111,13 @@ user says so (a UserPromptSubmit hook matching "this will wait", "drop it", or
 a skill). Matching a reply against free-text items needs a looser test than
 the other hooks use; decide whether a false match costs more than the miss.
 
+**As a mod.** A mod in this package records a parked or dropped item from
+`prompt.submit` into `$.store`, keyed by project, and at `turn.complete`
+asks `$.model.classify` whether the reply offers one again. A shell hook
+would need keyword matching, or a `claude -p` run per reply. Cost: one model
+call per reply while the project has parked items. What it does on a match
+is still this item's to decide.
+
 ## 4. A PreToolUse hook on unasked destructive or state-changing actions
 
 **What.** A `PreToolUse` hook on Bash and Edit/Write that denies `git commit
@@ -128,6 +136,12 @@ asked".
 the hook reads the last user message from the transcript for the verb
 ("amend", "remove", "revert"), or whether a denial and one retry is
 acceptable. `rm` of untracked scratch files must stay allowed.
+
+**As a mod.** A `tool.call` hook on Bash and Edit/Write matches the actions
+listed, asks `$.model.classify` whether the user's last message asked for
+that action, and returns `{ deny }` when it did not. This settles the To do's
+choice without parsing the transcript or a denial and retry. Cost: one model
+call per matched tool call; `rm` of untracked files is not matched.
 
 ## 5. A Stop hook for a logging command handed over without a monitor armed
 
@@ -225,3 +239,26 @@ still produce the follow-up message.
 release of its own.
 
 **Done.** Removed in 1.4.0, after `id-notes` 1.0.0 was released. Installing 1.4.0 deletes the script and its `Stop` entry; tests under "upgrading from a build with check-bare-references.sh" failed first and pass now.
+
+## 10. Replace `check-discuss-batch.sh` with a mod's `skill.prompt` hook
+
+**What.** A mod shipped in this package, with one `skill.prompt` hook on
+`gsd:discuss-phase` and `bm:discuss-phase`. In place of the skill's text it
+returns the instruction the script gives today: put the batch or
+one-at-a-time choice to the user first. The script, its `PreToolUse` (Skill)
+and `UserPromptExpansion` registrations in `manifest.sh`, and its section of
+`test/run-tests.sh` go.
+
+**Why.** `skill.prompt` fires for a typed `/name` and for a Skill tool call
+alike, so one hook covers both routes the script needs two registrations
+for. On the Skill tool route it also removes the denied call and the retry.
+
+**To do.**
+1. Check that a typed command and a Skill tool call both reach
+   `skill.prompt`, and that an invocation that already names a mode
+   (`--all`, `--power`) can be told apart and passed through.
+2. `install.sh` installs the mod with `claude plugin marketplace add` and
+   `claude plugin install`, as claude-mods' `id-notes` does; the repo gets a
+   `.claude-plugin/marketplace.json`.
+3. Installing over an older build deletes the script and its two
+   registrations, as item 9 did for `check-bare-references.sh`.
