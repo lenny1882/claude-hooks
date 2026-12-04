@@ -9,7 +9,9 @@
 - **7.** A PreToolUse hook that refuses a script for the user that does not log to a file Claude can read.
 - **8.** `check-bare-references.sh` misses labels Claude coined in the session ("Stage 0", "item 6") and bare section references ("§8.2a") — **DONE**.
 
-Next item number: 9.
+- **9.** Remove `check-bare-references.sh` once the `id-notes` mod is released from claude-mods.
+
+Next item number: 10.
 
 ---
 
@@ -201,3 +203,23 @@ Letter-number ids, section references and both ends of a range are checked
 too, with common letter-number words (S3, A4, H2, M2, Q3 and others) left
 alone. Tests in `test/run-tests.sh` under "project ids, ranges and session
 labels" failed first, 12 of them, and pass now.
+
+## 9. Remove `check-bare-references.sh` once the `id-notes` mod is released
+
+**What.** Take `check-bare-references.sh` out of claude-guard-hooks: the
+script, its `Stop` registration in `manifest.sh`'s `settings_merge`, its
+section of `test/run-tests.sh`, and its paragraphs in `README.md`. The
+installer also deletes `~/.claude/hooks/check-bare-references.sh` and drops
+the registration from an existing `settings.json`, as it already does for
+`deliver-stop-guidance.sh`.
+
+**Why.** The hook can only act on a verdict by waking Claude, and Claude Code
+answers a turn that ends with no text by asking for visible output, so every
+follow-up adds a message after the tool output. The `id-notes` mod in
+claude-mods does the same detection in TypeScript, keeps the reply as written,
+draws each unexplained id in bold orange, and shows what it is on hover. Its
+tests carry over this hook's cases. Keeping both would run two detectors and
+still produce the follow-up message.
+
+**When.** In the first claude-guard-hooks release after `id-notes` has a
+release of its own.
