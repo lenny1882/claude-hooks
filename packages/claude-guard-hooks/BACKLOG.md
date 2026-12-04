@@ -9,7 +9,7 @@
 - **7.** A PreToolUse hook that refuses a script for the user that does not log to a file Claude can read.
 - **8.** `check-bare-references.sh` misses labels Claude coined in the session ("Stage 0", "item 6") and bare section references ("§8.2a") — **DONE**.
 
-- **9.** Remove `check-bare-references.sh` once the `id-notes` mod is released from claude-mods.
+- **9.** Remove `check-bare-references.sh` once the `id-notes` mod is released from claude-mods — **DONE**.
 
 Next item number: 10.
 
@@ -204,7 +204,7 @@ too, with common letter-number words (S3, A4, H2, M2, Q3 and others) left
 alone. Tests in `test/run-tests.sh` under "project ids, ranges and session
 labels" failed first, 12 of them, and pass now.
 
-## 9. Remove `check-bare-references.sh` once the `id-notes` mod is released
+## 9. Remove `check-bare-references.sh` once the `id-notes` mod is released — **DONE**
 
 **What.** Take `check-bare-references.sh` out of claude-guard-hooks: the
 script, its `Stop` registration in `manifest.sh`'s `settings_merge`, its
@@ -223,3 +223,5 @@ still produce the follow-up message.
 
 **When.** In the first claude-guard-hooks release after `id-notes` has a
 release of its own.
+
+**Done.** Removed in 1.4.0, after `id-notes` 1.0.0 was released. Installing 1.4.0 deletes the script and its `Stop` entry; tests under "upgrading from a build with check-bare-references.sh" failed first and pass now.

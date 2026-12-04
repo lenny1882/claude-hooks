@@ -21,7 +21,6 @@ FILES=(
   "hooks/check-write-handoff.sh:$CLAUDE_DIR/hooks/check-write-handoff.sh"
   "hooks/guard-generated-files.sh:$CLAUDE_DIR/hooks/guard-generated-files.sh"
   "hooks/guard-secret-files.sh:$CLAUDE_DIR/hooks/guard-secret-files.sh"
-  "hooks/check-bare-references.sh:$CLAUDE_DIR/hooks/check-bare-references.sh"
 )
 
 # Other directories uninstall.sh removes. Not for state: uninstall.sh already
@@ -46,20 +45,28 @@ STATE_DIRS=()
 # UserPromptSubmit; the rebuilt 1.3.1 dropped it.
 # It is no longer in FILES, so the installer would not find its entry: this
 # removes the entry, the script and its queue.
+#
+# check-bare-references.sh was removed in 1.4.0: the id-notes mod in
+# claude-mods does its detection and shows each id's meaning without waking
+# Claude. It is no longer in FILES either, so this removes its Stop entry and
+# the installed script the same way.
 settings_merge() {
   if [ "${DRY:-0}" -ne 1 ]; then
-    rm -f "$CLAUDE_DIR/hooks/deliver-stop-guidance.sh"
+    rm -f "$CLAUDE_DIR/hooks/deliver-stop-guidance.sh" "$CLAUDE_DIR/hooks/check-bare-references.sh"
     rm -rf "$CLAUDE_DIR/claude-guard-hooks/pending"
   fi
   jq '
     def entry($s): { type: "command", command: ("bash ~/.claude/hooks/" + $s) };
     def rewake($s; $summary): entry($s) + { asyncRewake: true, rewakeSummary: $summary };
+    def drop($event; $script):
+      if .hooks[$event] then
+        .hooks[$event] |= (map(.hooks |= map(select((.command // "") | contains($script) | not)))
+                           | map(select((.hooks | length) > 0)))
+        | if .hooks[$event] == [] then del(.hooks[$event]) else . end
+      else . end;
     .hooks //= {}
-    | if .hooks.UserPromptSubmit then
-        .hooks.UserPromptSubmit |= (map(.hooks |= map(select((.command // "") | contains("deliver-stop-guidance.sh") | not)))
-                                    | map(select((.hooks | length) > 0)))
-        | if .hooks.UserPromptSubmit == [] then del(.hooks.UserPromptSubmit) else . end
-      else . end
+    | drop("UserPromptSubmit"; "deliver-stop-guidance.sh")
+    | drop("Stop"; "check-bare-references.sh")
     | .hooks.PreToolUse = ((.hooks.PreToolUse // []) + [
         { matcher: "Skill", hooks: [entry("check-discuss-batch.sh")] },
         { matcher: "Bash",  hooks: [entry("gate-unsandboxed-bash.sh")] },
@@ -76,8 +83,7 @@ settings_merge() {
         { matcher: "Bash", hooks: [entry("redirect-blocked-write.sh")] }
       ])
     | .hooks.Stop = ((.hooks.Stop // []) + [
-        { hooks: [rewake("check-write-handoff.sh"; "Reply handed you a write Claude can do itself")] },
-        { hooks: [rewake("check-bare-references.sh"; "Reply used an unexplained id")] }
+        { hooks: [rewake("check-write-handoff.sh"; "Reply handed you a write Claude can do itself")] }
       ])
   '
 }
@@ -91,7 +97,6 @@ REGISTRATIONS=(
   "Stop (no matcher, asyncRewake) -> check-write-handoff.sh"
   "PreToolUse (matcher: Edit|Write|MultiEdit|NotebookEdit|Bash) -> guard-generated-files.sh"
   "PreToolUse (matcher: Read|Bash) -> guard-secret-files.sh"
-  "Stop (no matcher, asyncRewake) -> check-bare-references.sh"
 )
 
 # Feed each hook a call it must refuse and confirm it does. The PreToolUse ones
@@ -116,6 +121,4 @@ verify_probe() {
   out=$(printf '%s' '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"cat .env"}}' \
     | bash "$CLAUDE_DIR/hooks/guard-secret-files.sh" 2>/dev/null) || return 1
   printf '%s' "$out" | jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null 2>&1 || return 1
-  printf '%s' '{"hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"F6 is still open."}' \
-    | bash "$CLAUDE_DIR/hooks/check-bare-references.sh" >/dev/null 2>&1; [ $? = 2 ] || return 1
 }

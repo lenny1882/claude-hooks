@@ -2,8 +2,8 @@
 
 Small hooks that stop Claude Code going wrong in a way you would otherwise
 have to correct by hand: doing something quietly that should involve a
-person, handing you work it can do itself, editing generated files, printing
-credentials, and references you have to ask about. They are packaged together
+person, handing you work it can do itself, editing generated files and printing
+credentials. They are packaged together
 because each one holds Claude to a rule it already has and does not follow
 unprompted — usually one written down as a memory in a single project, which
 never reached the others.
@@ -155,43 +155,21 @@ call runs. What stays allowed never prints a value: `cp`, `mv`, `cmp`,
 `cut -d= -f1` and `sed 's/=.*//'`. Any other command that names one of these
 files is refused; a denylist of printing commands would always be one short.
 
-## check-bare-references.sh
-
-`Stop`. Catches a reply that uses a reference without saying what it is: an
-F-number from a held-back list, an answer code (`1b`), a GSD decision id
-(`D-18`), a requirement id (`ASGN-06`), a project's own letter-number id
-(`C3.7`, `E3`, `D7`), a section reference (`§8.2a`), or a label coined in the
-session — a label noun and a number, such as `item 12` or `Stage 0`. Explained
-means followed by its description (`F17.`, `F17:`, `F17 — …`, `F17 (…`,
-`D-18 is the …`, `D-18, the …`), a list line starting with it, sitting in
-parentheses after one, given as an example of a shape (`ids like ASGN-06`,
-`an F-number or D-18`), or put in quotes (`"D-18"`). An explanation after a group
-of ids explains every id in it (`B3, B7 (the boundary tests)`, `B3 and B7: …`,
-`B3 and B7 are the …`).
-A range (`D1–D9`) counts as both its ends, and explaining it explains both. An
-id explained in the reply just before this one passes too, so the reply after a
-follow-up that explained it need not repeat it; one explained only in an earlier
-reply is still flagged. A label also passes when it numbers a list in the same
-reply, and any id or label passes when the user typed it in the session; the
-hook's own wake-up message does not count as the user typing. Code is ignored. Jira keys are not checked, nor are
-letter-number words such as `S3`, `A4`, `H2` and `M2`. Claude is woken straight
-away to say what each id is, in one Bash call that prints a line per id, so the
-follow-up shows as tool output you can fold, not as reply text. The reply after
-it counts that call's command as the previous reply.
-
-Answer codes only count in a sentence about answers or options, or with a
-second code beside them, so "a 3d model" is left alone.
-
-## What you see from the Stop hooks
+## What you see from the Stop hook
 
 Claude Code prints a Stop hook's block reason ("Stop hook error: …") and its
-`additionalContext` ("Stop hook feedback: …") to you in full. So neither Stop
-hook uses them. Both are registered with `asyncRewake: true`: they run once the
-turn has ended, and exit 2 with the guidance on stderr. Claude Code wakes
-Claude with that guidance and shows you only the entry's `rewakeSummary` —
-"Reply used an unexplained id" or "Reply handed you a write Claude can do
-itself" — followed by Claude's follow-up. The bare-reference follow-up is a
-Bash call's output.
+`additionalContext` ("Stop hook feedback: …") to you in full. So
+`check-write-handoff.sh` uses neither. It is registered with
+`asyncRewake: true`: it runs once the turn has ended, and exits 2 with the
+guidance on stderr. Claude Code wakes Claude with that guidance and shows you
+only the entry's `rewakeSummary`, "Reply handed you a write Claude can do
+itself", followed by Claude's follow-up.
+
+Reference ids a reply leaves unexplained were checked here by
+`check-bare-references.sh` until 1.4.0. The `id-notes` mod in
+[claude-mods](https://github.com/lenny1882/claude-mods) does that now: it marks
+each such id in the reply and shows what it is on hover, without waking Claude.
+Installing 1.4.0 removes the old hook's script and its `settings.json` entry.
 
 `rewakeSummary` is marked internal in Claude Code's settings schema (2.1.312).
 If a later Claude Code drops it, the line falls back to "Stop hook feedback".
@@ -221,7 +199,7 @@ Re-running the installer is safe and is how you upgrade. It merges into
 touches its own entries. If Claude Code is already running, `/hooks` forces a
 settings reload.
 
-It touches only its own nine entries — other hooks, including
+It touches only its own eight entries — other hooks, including
 `claude-branch-guard`'s, are left alone, and there is a test for exactly that. A
 newly registered hook needs a Claude Code restart; `/hooks` only reloads changes
 to existing ones.

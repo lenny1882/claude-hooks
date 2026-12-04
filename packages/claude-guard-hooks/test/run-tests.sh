@@ -21,7 +21,7 @@ no(){ printf '  FAIL  %s\n    %s\n' "$1" "$2"; fail=$((fail+1)); }
 # registered commands, but these commands are paths to the hook scripts and
 # never contain it, so that check passes whatever uninstall leaves behind. This
 # one looks for the scripts.
-jq -e '[.. | .command? // empty] | any(test("check-discuss-batch\\.sh|gate-unsandboxed-bash\\.sh|redirect-blocked-write\\.sh|check-write-handoff\\.sh|guard-generated-files\\.sh|guard-secret-files\\.sh|check-bare-references\\.sh"))' \
+jq -e '[.. | .command? // empty] | any(test("check-discuss-batch\\.sh|gate-unsandboxed-bash\\.sh|redirect-blocked-write\\.sh|check-write-handoff\\.sh|guard-generated-files\\.sh|guard-secret-files\\.sh"))' \
   "$CLAUDE_DIR/settings.json" >/dev/null 2>&1 \
   && no "uninstall removes the hook scripts' entries" "still registered" \
   || ok "uninstall removes the hook scripts' entries"
@@ -253,150 +253,6 @@ for c in "grep -oE '^[A-Za-z_][A-Za-z0-9_]*' .env" "cut -d= -f1 .env" "cmp a/.en
   denied && no "Bash allowed: $c" "denied" || ok "Bash allowed: $c"
 done
 
-echo "check-bare-references"
-for m in "F6 is still open, and 1b needs your answer." \
-         "Recorded 1a and 2c. Next is the location question." \
-         "D-18 still holds after the change." \
-         "This covers ASGN-06 and CHAT-01." \
-         "Done. F12 can go next." \
-         "F6 is still open." \
-         "| Id | Count |
-|---|---|
-| F17 | 3 |
-| D-18 | F18 |"; do
-  call check-bare-references.sh "$(st "$m")"
-  stopped && ok "flags: $m" || no "flags: $m" "rc=$rc"
-done
-grep -q F6 "$TMP/err" && grep -q "plain words" "$TMP/err" && ok "the guidance names the id and says what to do" || no "the guidance names the id and says what to do" "$(cat "$TMP/err")"
-for m in "F12 (adding the nine memory files to their indexes) is done." \
-         "**F17.** Generated-files hook: built and tested." \
-         "D-18 is the rule that a deleted location sends the user to user select; it still holds." \
-         "The bare-reference hook (F18) is built." \
-         "1b: keep the old rows and read both forms. Recorded." \
-         "Built it.
-
-⎸ F11. Fix the EROFS false positive in redirect-blocked-write.sh." \
-         "HBS-53 and HBD20-1801 are both deployed to dev." \
-         "Run \`git log F6..main\` to see them." \
-         "Commit 4b71a03b and session 1cf3ff3c, both on a 3d model." \
-         "Flagged:
-
-| Id | What it is |
-|---|---|
-| F17 | the generated-files hook |
-| **D-18** | the deleted-location rule |" \
-         "| What it is | Id |
-|---|---|
-| the generated-files hook | F17 |"; do
-  call check-bare-references.sh "$(st "$m")"
-  quiet && ok "allows: $(printf '%s' "$m" | tr '\n' ' ' | cut -c1-50)" || no "allows: $(printf '%s' "$m" | tr '\n' ' ' | cut -c1-50)" "rc=$rc $(cat "$TMP/out")"
-done
-echo "check-bare-references — project ids, ranges and session labels"
-for m in "C3.7 is built and committed." \
-         "E3 now skips text the repo already holds." \
-         "D7 and D9 are still open." \
-         "K9 passes now." \
-         "Next is item 12. It needs a go-ahead." \
-         "Stage 0 goes first." \
-         "The rule is in §8.2a of the plan." \
-         "The open ones are F25–F28." \
-         "D1–D9 still hold."; do
-  call check-bare-references.sh "$(st "$m")"
-  stopped && ok "flags: $m" || no "flags: $m" "rc=$rc"
-done
-call check-bare-references.sh "$(st "The open ones are F25–F28.")"
-grep -q "F25 F28" "$TMP/err" && ok "both ends of a bare range are named" || no "both ends of a bare range are named" "$(head -1 "$TMP/err")"
-for m in "C3.7 (the skip for committed text) is built." \
-         "The skip for committed text (C3.7) is built." \
-         "D-18, the rule that a deleted location sends the user to user select, still holds." \
-         "Requirement ids like ASGN-06 get a leading zero." \
-         "D1–D9 (the definition-of-done checks) all pass." \
-         "Store it in S3, print it on A4 and build on the M2 Mac with H2 headings." \
-         "K8s runs the E2E suite." \
-         "Two ways:
-
-1. Add the skip.
-2. Change nothing.
-
-I recommend option 1."; do
-  call check-bare-references.sh "$(st "$m")"
-  quiet && ok "allows: $(printf '%s' "$m" | tr '\n' ' ' | cut -c1-50)" || no "allows: $(printf '%s' "$m" | tr '\n' ' ' | cut -c1-50)" "rc=$rc $(cat "$TMP/err" | head -1)"
-done
-# A label the user typed is theirs, so it needs no explaining back.
-jq -nc '{type:"user",message:{role:"user",content:"Do item 12 next."}}' >"$TMP/t.jsonl"
-call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:"Item 12 is done."}')"
-quiet && ok "allows a label the user typed" || no "allows a label the user typed" "rc=$rc $(head -1 "$TMP/err")"
-call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:"Item 9 is next."}')"
-stopped && ok "flags a label the user never typed" || no "flags a label the user never typed" "rc=$rc"
-
-# An id explained in the reply just before this one needs no second explanation;
-# one explained only in an earlier reply still does.
-u(){ jq -nc --arg c "$1" '{type:"user",message:{role:"user",content:$c}}'; }
-a(){ jq -nc --arg c "$1" '{type:"assistant",message:{role:"assistant",content:[{type:"text",text:$c}]}}'; }
-{ u "Next?"
-  a "Item 36 asks where the record lives. D2 and C4.4 disagree on it."
-  u "<task-notification><summary>Reply used an unexplained id</summary></task-notification>"
-  a "- **D2 (seen failing first):** each test is seen to fail against a planted fault.
-- **C4.4 (public-repo rules):** a public repo refuses narrative."
-  u "Depends how much you need to record."
-} >"$TMP/t.jsonl"
-b="D2 needs very little recorded. C4.4 stays as it is."
-call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" --arg m "$b" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:$m}')"
-quiet && ok "allows ids explained in the previous reply" || no "allows ids explained in the previous reply" "rc=$rc $(head -1 "$TMP/err")"
-a "$b" >>"$TMP/t.jsonl"
-call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t}')"
-quiet && ok "allows them when the reply is read from the transcript" || no "allows them when the reply is read from the transcript" "rc=$rc $(head -1 "$TMP/err")"
-b="This changes item 36's options. D2 is reworded."
-call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" --arg m "$b" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:$m}')"
-stopped && grep -q "item 36" "$TMP/err" && ! grep -q "D2" "$TMP/err" \
-  && ok "flags an id explained only in an earlier reply" || no "flags an id explained only in an earlier reply" "rc=$rc $(head -1 "$TMP/err")"
-
-# Ids quoted or named as examples, and a group sharing one explanation.
-for m in "In my last reply, \"D-18\" and \"item 12\" were made-up examples." \
-         "In my last reply, **\"D-18\"** and **“B3”** were quoted." \
-         "An F-number or D-18 you typed still gets flagged." \
-         "B3, B7 (two test cases) still fail." \
-         "B3 and B7 (the boundary tests) pass." \
-         "B3, B7 and B9: the boundary tests." \
-         "B3 and B7 are the two boundary tests."; do
-  call check-bare-references.sh "$(st "$m")"
-  quiet && ok "allows: $m" || no "allows: $m" "rc=$rc $(head -1 "$TMP/err")"
-done
-call check-bare-references.sh "$(st "B3, B7 and C1.3 (the boundary tests) pass. D7 is open.")"
-stopped && grep -q ": D7$" "$TMP/err" && ok "a group's explanation does not reach a later id" || no "a group's explanation does not reach a later id" "rc=$rc $(head -1 "$TMP/err")"
-# An id the user typed is theirs, as a label is.
-u "Do F17 and D-18 next." >"$TMP/t.jsonl"
-call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:"F17 and D-18 are done."}')"
-quiet && ok "allows an id the user typed" || no "allows an id the user typed" "rc=$rc $(head -1 "$TMP/err")"
-call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:"F18 is done."}')"
-stopped && ok "flags an id the user never typed" || no "flags an id the user never typed" "rc=$rc"
-u "<task-notification>
-<summary>Reply used an unexplained id</summary>
-</task-notification>
-<system-reminder>
-Stop hook blocking error from command \"Stop\": Your reply used references without saying what they are: F18" >>"$TMP/t.jsonl"
-call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:"F18 is done."}')"
-stopped && ok "the hook's own wake-up message is not the user typing an id" || no "the hook's own wake-up message is not the user typing an id" "rc=$rc"
-# The follow-up is a Bash call, so it shows as tool output; an id it explains
-# counts as explained in the previous reply.
-call check-bare-references.sh "$(st "F6 is open.")"
-grep -q "cat <<'EOF'" "$TMP/err" && grep -q "no reply text" "$TMP/err" && [ "$(tail -n1 "$TMP/err")" = EOF ] \
-  && ok "the guidance asks for the follow-up as a Bash call" || no "the guidance asks for the follow-up as a Bash call" "$(cat "$TMP/err")"
-{ u "Next?"
-  a "D2 and C4.4 disagree on it."
-  u "<task-notification><summary>Reply used an unexplained id</summary></task-notification>"
-  jq -nc --arg c "cat <<'EOF'
-D2: each test is seen to fail against a planted fault.
-C4.4: a public repo refuses narrative.
-EOF" '{type:"assistant",message:{role:"assistant",content:[{type:"tool_use",name:"Bash",input:{command:$c}}]}}'
-  u "Go on."
-} >"$TMP/t.jsonl"
-call check-bare-references.sh "$(jq -nc --arg t "$TMP/t.jsonl" '{hook_event_name:"Stop",stop_hook_active:false,transcript_path:$t,last_assistant_message:"D2 is reworded and C4.4 stays."}')"
-quiet && ok "allows ids explained in the previous reply's Bash call" || no "allows ids explained in the previous reply's Bash call" "rc=$rc $(head -1 "$TMP/err")"
-
-call check-bare-references.sh "$(st "F6 is open." true)"
-quiet && ok "stop_hook_active is left alone" || no "stop_hook_active is left alone" "rc=$rc"
-
 echo "installer — upgrading from the withdrawn 1.3.1 build"
 mkdir -p "$CLAUDE_DIR/hooks" "$CLAUDE_DIR/claude-guard-hooks/pending"
 touch "$CLAUDE_DIR/hooks/deliver-stop-guidance.sh" "$CLAUDE_DIR/claude-guard-hooks/pending/s1.check-bare-references.txt"
@@ -411,6 +267,20 @@ jq -e '[.hooks.UserPromptSubmit[].hooks[].command] == ["someone-elses-prompt-hoo
   && ok "deletes the old prompt hook script and its queue" || no "deletes the old prompt hook script and its queue" "still there"
 "$REPO/uninstall.sh" --yes >/dev/null 2>&1
 
+echo "installer — upgrading from a build with check-bare-references.sh"
+mkdir -p "$CLAUDE_DIR/hooks"
+touch "$CLAUDE_DIR/hooks/check-bare-references.sh"
+cat > "$CLAUDE_DIR/settings.json" <<'JSON'
+{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash ~/.claude/hooks/check-bare-references.sh","asyncRewake":true,"rewakeSummary":"Reply used an unexplained id"}]},
+  {"hooks":[{"type":"command","command":"someone-elses-stop-hook"}]}]}}
+JSON
+"$REPO/install.sh" --link --yes >/dev/null 2>&1
+jq -e '[.hooks.Stop[].hooks[].command] | (any(test("check-bare-references")) | not) and any(. == "someone-elses-stop-hook")' "$CLAUDE_DIR/settings.json" >/dev/null 2>&1 \
+  && ok "drops the bare-references Stop entry and keeps the others" || no "drops the bare-references Stop entry and keeps the others" "$(jq -c .hooks.Stop "$CLAUDE_DIR/settings.json")"
+[ ! -e "$CLAUDE_DIR/hooks/check-bare-references.sh" ] \
+  && ok "deletes the installed check-bare-references.sh" || no "deletes the installed check-bare-references.sh" "still there"
+"$REPO/uninstall.sh" --yes >/dev/null 2>&1
+
 echo "installer — beside claude-branch-guard"
 cat > "$CLAUDE_DIR/settings.json" <<'JSON'
 {"model":"Opus","hooks":{"PreToolUse":[{"matcher":"Skill","hooks":[
@@ -423,11 +293,11 @@ count(){ jq "[.hooks[$1][]?.hooks[]] | length" "$CLAUDE_DIR/settings.json"; }
   || no "adds its four PreToolUse hooks without dropping the existing one" "got $(count '"PreToolUse"')"
 [ "$(count '"UserPromptExpansion"')" = 1 ] && ok "registers the typed-command hook" \
   || no "registers the typed-command hook" "got $(count '"UserPromptExpansion"')"
-[ "$(count '"Stop"')" = 2 ] && ok "registers the two Stop hooks" || no "registers the two Stop hooks" "got $(count '"Stop"')"
-jq -e '[.hooks.Stop[].hooks[]] | length == 2 and all(.asyncRewake == true and (.rewakeSummary | length) > 0)' \
+[ "$(count '"Stop"')" = 1 ] && ok "registers the Stop hook" || no "registers the Stop hook" "got $(count '"Stop"')"
+jq -e '[.hooks.Stop[].hooks[]] | length == 1 and all(.asyncRewake == true and (.rewakeSummary | length) > 0)' \
   "$CLAUDE_DIR/settings.json" >/dev/null \
-  && ok "both Stop hooks are asyncRewake with a one-line summary" \
-  || no "both Stop hooks are asyncRewake with a one-line summary" "$(jq -c .hooks.Stop "$CLAUDE_DIR/settings.json")"
+  && ok "the Stop hook is asyncRewake with a one-line summary" \
+  || no "the Stop hook is asyncRewake with a one-line summary" "$(jq -c .hooks.Stop "$CLAUDE_DIR/settings.json")"
 for ev in PostToolUse PostToolUseFailure; do
   [ "$(count "\"$ev\"")" = 1 ] && ok "registers the $ev hook" || no "registers the $ev hook" "got $(count "\"$ev\"")"
 done
